@@ -7,6 +7,16 @@ const CLUSTER = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
 const LETTERS = 'ABCDEFGHIJ';
 const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
+// Works out the green/red flash from a team's change of state, so it also works without Pusher (polling).
+function makeFlash(prev, next, hint) {
+  if (!prev || !prev.question || prev.status !== 'in_progress' || next.index <= prev.index) return null;
+  return {
+    result: hint ? hint.result : next.correct > prev.correct ? 'correct' : 'wrong',
+    selectedPos: hint ? hint.selectedPos : prev.selectedPos,
+    question: prev.question,
+  };
+}
+
 export default function Screen() {
   const [blocks, setBlocks] = useState([]);
   const [flash, setFlash] = useState({});
@@ -34,17 +44,25 @@ export default function Screen() {
     const old = new Map(prev.map((b) => [b.id, b]));
     return list.map((b) => { const o = old.get(b.id); return o && o.ts > b.ts ? o : b; });
   }), []);
+  const showFlash = useCallback((id, fl) => {
+    setFlash((f) => ({ ...f, [id]: fl }));
+    setTimeout(() => setFlash((f) => { if (f[id] !== fl) return f; const n = { ...f }; delete n[id]; return n; }), 1600);
+  }, []);
   const load = useCallback(async () => {
     try {
       const d = await (await fetch('/api/public/state', { cache: 'no-store' })).json();
       off.current = d.serverNow - Date.now();
+      d.blocks.forEach((b) => {
+        const o = ref.current.find((x) => x.id === b.id);
+        if (o && o.ts <= b.ts) { const fl = makeFlash(o, b, null); if (fl) showFlash(b.id, fl); }
+      });
       sync(d.blocks);
     } catch {}
-  }, [sync]);
+  }, [sync, showFlash]);
 
   useEffect(() => {
     load();
-    const poll = setInterval(load, KEY ? 5000 : 1000); // with Pusher this is only a safety refresh
+    const poll = setInterval(load, KEY ? 2000 : 1000); // with Pusher this is only a safety net
     let pusher;
     if (KEY) {
       pusher = new Pusher(KEY, { cluster: CLUSTER });
@@ -57,19 +75,14 @@ export default function Screen() {
         if (d.type !== 'block') return;
         const b = d.block;
         const prev = ref.current.find((x) => x.id === b.id);
-        if (d.flash && prev && prev.question) {
-          // Show the answered question in green/red for a moment, then the next one.
-          const fl = { result: d.flash.result, selectedPos: d.flash.selectedPos, question: prev.question };
-          setFlash((f) => ({ ...f, [b.id]: fl }));
-          setTimeout(() => setFlash((f) => { if (f[b.id] !== fl) return f; const n = { ...f }; delete n[b.id]; return n; }), 1600);
-        }
+        if (!prev || prev.ts <= b.ts) { const fl = makeFlash(prev, b, d.flash); if (fl) showFlash(b.id, fl); }
         setBlocks((cur) => (cur.some((x) => x.id === b.id)
           ? cur.map((x) => (x.id === b.id && x.ts <= b.ts ? b : x))
           : [...cur, b].sort((x, y) => x.id - y.id)));
       });
     }
     return () => { clearInterval(poll); if (pusher) pusher.disconnect(); };
-  }, [load]);
+  }, [load, showFlash]);
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(i); }, []);
 
   return (
