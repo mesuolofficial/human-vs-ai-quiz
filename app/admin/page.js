@@ -269,33 +269,100 @@ function Questions() {
 
 function Results() {
   const [rows, setRows] = useState([]);
+  const [times, setTimes] = useState({}); // { teamName: { seconds, status } } from the API
+  const [view, setView] = useState('board');
   const [team, setTeam] = useState('all');
-  const load = useCallback(async () => { setRows((await api('/api/admin/results')).rows); }, []);
+  const load = useCallback(async () => {
+    const d = await api('/api/admin/results');
+    setRows(d.rows);
+    setTimes(d.times || {});
+  }, []);
   useEffect(() => { load(); }, [load]);
+
   const teams = [...new Set(rows.map((r) => r.team))];
   const shown = team === 'all' ? rows : rows.filter((r) => r.team === team);
   const cls = { Correct: 'ok', Wrong: 'bad', Timeout: '', Pending: 'live' };
+  const secOf = (t) => (times[t] && typeof times[t].seconds === 'number' ? times[t].seconds : null);
+  const totalAll = teams.reduce((a, t) => a + (secOf(t) || 0), 0);
+
+  // Scoreboard: rows = questions, columns = teams
+  const qs = [...new Map(rows.map((r) => [r.n, r])).values()].sort((a, b) => a.n - b.n);
+  const cell = (t, n) => rows.find((r) => r.team === t && r.n === n);
+  const score = (t) => rows.filter((r) => r.team === t && r.status === 'Correct').length;
+  // Rank: more correct answers first, then less time (this breaks ties)
+  const ranked = [...teams].sort((a, b) => score(b) - score(a) || (secOf(a) ?? 1e9) - (secOf(b) ?? 1e9));
+  const rankOf = (t) => ranked.indexOf(t) + 1;
+  const timeTxt = (t) => (secOf(t) === null ? '-' : mmss(secOf(t)));
+
   return (
     <div className="card">
       <div className="row sp">
         <h2>Detailed results</h2>
         <div className="row">
-          <select value={team} onChange={(e) => setTeam(e.target.value)} style={{ width: 'auto' }} aria-label="Filter by team">
-            <option value="all">All teams</option>{teams.map((t) => <option key={t}>{t}</option>)}
-          </select>
+          <button className={'btn sm' + (view === 'board' ? ' dark' : '')} onClick={() => setView('board')}>Scoreboard</button>
+          <button className={'btn sm' + (view === 'list' ? ' dark' : '')} onClick={() => setView('list')}>List</button>
+          {view === 'list' && (
+            <select value={team} onChange={(e) => setTeam(e.target.value)} style={{ width: 'auto' }} aria-label="Filter by team">
+              <option value="all">All teams</option>{teams.map((t) => <option key={t}>{t}</option>)}
+            </select>
+          )}
           <button className="btn sm" onClick={load}>Refresh</button>
           <a className="btn sm dark" style={{ textDecoration: 'none' }} href="/api/admin/results?csv=1">Export CSV</a>
         </div>
       </div>
-      <div className="scroll"><table className="tbl">
-        <thead><tr><th>Team</th><th>No.</th><th>Question</th><th>Team answer</th><th>Correct answer</th><th>Status</th></tr></thead>
-        <tbody>
-          {shown.map((r, i) => (
-            <tr key={i}><td><b>{r.team}</b></td><td>{r.n}</td><td>{r.question}</td><td>{r.answer || '-'}</td><td>{r.correctAnswer}</td><td><span className={'chip ' + cls[r.status]}>{r.status}</span></td></tr>
-          ))}
-          {!shown.length && <tr><td colSpan="6" className="mute">No results yet. Teams appear here once they start.</td></tr>}
-        </tbody>
-      </table></div>
+
+      <div className="stats" style={{ margin: '14px 0' }}>
+        <div className="stat"><span className="mute">Teams</span><b>{teams.length}</b></div>
+        <div className="stat"><span className="mute">Total time (all teams)</span><b>{totalAll ? mmss(totalAll) : '-'}</b></div>
+      </div>
+
+      {view === 'board' && (
+        <div className="scroll"><table className="tbl">
+          <thead>
+            <tr>
+              <th>Question</th>
+              {ranked.map((t) => <th key={t}>{t}</th>)}
+              <th>Correct answer</th>
+            </tr>
+          </thead>
+          <tbody>
+            {qs.map((q) => (
+              <tr key={q.n}>
+                <td><b>{q.n}.</b> {q.question}</td>
+                {ranked.map((t) => {
+                  const c = cell(t, q.n);
+                  return (
+                    <td key={t}>
+                      {c ? (<><div>{c.answer || '-'}</div><span className={'chip ' + cls[c.status]}>{c.status}</span></>) : '-'}
+                    </td>
+                  );
+                })}
+                <td><b style={{ color: 'var(--grn)' }}>{q.correctAnswer}</b></td>
+              </tr>
+            ))}
+            {!qs.length && <tr><td colSpan={ranked.length + 2} className="mute">No results yet. Teams appear here once they start.</td></tr>}
+          </tbody>
+          {!!qs.length && (
+            <tfoot>
+              <tr><td><b>Score</b></td>{ranked.map((t) => <td key={t}><b>{score(t)} / {qs.length}</b></td>)}<td></td></tr>
+              <tr><td><b>Time consumed</b></td>{ranked.map((t) => <td key={t}><b>{timeTxt(t)}</b></td>)}<td><b>Total: {totalAll ? mmss(totalAll) : '-'}</b></td></tr>
+              <tr><td><b>Rank</b> <span className="mute">(score, then less time)</span></td>{ranked.map((t) => <td key={t}><b>#{rankOf(t)}</b></td>)}<td></td></tr>
+            </tfoot>
+          )}
+        </table></div>
+      )}
+
+      {view === 'list' && (
+        <div className="scroll"><table className="tbl">
+          <thead><tr><th>Team</th><th>No.</th><th>Question</th><th>Team answer</th><th>Correct answer</th><th>Status</th><th>Team time</th></tr></thead>
+          <tbody>
+            {shown.map((r, i) => (
+              <tr key={i}><td><b>{r.team}</b></td><td>{r.n}</td><td>{r.question}</td><td>{r.answer || '-'}</td><td>{r.correctAnswer}</td><td><span className={'chip ' + cls[r.status]}>{r.status}</span></td><td>{timeTxt(r.team)}</td></tr>
+            ))}
+            {!shown.length && <tr><td colSpan="7" className="mute">No results yet. Teams appear here once they start.</td></tr>}
+          </tbody>
+        </table></div>
+      )}
     </div>
   );
 }

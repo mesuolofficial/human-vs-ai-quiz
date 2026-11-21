@@ -7,6 +7,15 @@ const CLUSTER = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
 const LETTERS = 'ABCDEFGHIJ';
 const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
+// Time used by a team: finished teams use the saved total, live teams count up from the start.
+function usedSecs(b, left, now) {
+  if (b.status === 'completed') return typeof b.usedSeconds === 'number' ? b.usedSeconds : null;
+  if (b.status !== 'in_progress') return null;
+  if (b.startedAt) return Math.max(0, Math.floor((now - b.startedAt) / 1000));
+  if (b.duration && b.endsAt) return Math.max(0, b.duration - left);
+  return null;
+}
+
 // Works out the green/red flash from a team's change of state, so it also works without Pusher (polling).
 function makeFlash(prev, next, hint) {
   if (!prev || !prev.question || prev.status !== 'in_progress' || next.index <= prev.index) return null;
@@ -115,18 +124,19 @@ function Block({ b, fl, now }) {
       <section className={'pb ' + (done ? 'done' : 'idle')}>
         <div className="top"><div className="nm">{b.name}</div></div>
         <div className="big">
-          {done ? <><b style={{ color: 'var(--grn)' }}>Completed</b><b>{b.correct} / {b.total}</b><span className="mute">correct answers</span></>
+          {done ? <><b style={{ color: 'var(--grn)' }}>Completed</b><b>{b.correct} / {b.total}</b><span className="mute">correct answers</span>{typeof b.usedSeconds === 'number' && <span className="mute">Time taken: <b style={{ color: 'var(--ink)' }}>{fmt(b.usedSeconds)}</b></span>}</>
             : <b>Waiting to start</b>}
         </div>
       </section>
     );
   }
+  const used = usedSecs(b, left, now);
   const n = fl ? (b.status === 'completed' ? b.total : b.index) : b.index + 1;
   const tag = res === 'correct' ? ['Correct', 'chip ok'] : res === 'wrong' ? ['Wrong', 'chip bad'] : left <= 0 ? ["Time's up", 'chip bad'] : ['Answering', 'chip'];
   return (
     <section className={'pb' + (res === 'correct' ? ' ok' : res === 'wrong' ? ' bad' : '')}>
       <div className="top"><div className="nm">{b.name}</div><span className={tag[1]}>{tag[0]}</span><div className="tm">{fmt(left)}</div></div>
-      <div className="qn">Question {n} of {b.total}</div>
+      <div className="qn">Question {n} of {b.total}{used !== null && <> &nbsp;|&nbsp; Time used {fmt(used)}</>}</div>
       <div className="qt">{q.text}</div>
       <div className="pgo">
         {q.options.map((o, i) => (

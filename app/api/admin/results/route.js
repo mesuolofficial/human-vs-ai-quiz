@@ -20,12 +20,18 @@ export async function GET(req) {
     const status = sel === null ? (r.tstatus === 'completed' ? 'Timeout' : 'Pending') : sel === r.correct_index ? 'Correct' : 'Wrong';
     return { team: r.team, n, question: r.text, answer: sel === null ? '' : r.options[sel], correctAnswer: r.options[r.correct_index], status };
   });
+  // Time each team used: start to finish, never more than the time limit.
+  const tr = await getSql()`select name, extract(epoch from (least(coalesce(finished_at, now()), coalesce(ends_at, now())) - started_at))::int as seconds
+    from teams where started_at is not null`;
+  const times = {};
+  tr.forEach((t) => { times[t.name] = { seconds: Math.max(0, t.seconds) }; });
+  const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
   if (new URL(req.url).searchParams.get('csv')) {
-    const head = 'Team,Question No,Question,Team Answer,Correct Answer,Status';
-    const body = rows.map((r) => [r.team, r.n, r.question, r.answer, r.correctAnswer, r.status].map(esc).join(','));
+    const head = 'Team,Question No,Question,Team Answer,Correct Answer,Status,Team Time';
+    const body = rows.map((r) => [r.team, r.n, r.question, r.answer, r.correctAnswer, r.status, times[r.team] ? mmss(times[r.team].seconds) : ''].map(esc).join(','));
     return new Response([head, ...body].join('\n'), {
       headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="human-vs-ai-results.csv"' },
     });
   }
-  return json({ rows });
+  return json({ rows, times });
 }
