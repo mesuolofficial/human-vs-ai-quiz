@@ -14,7 +14,7 @@ export default function Login() {
     setBusy(true); setErr('');
     const r = await fetch('/api/team/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p }) });
     const d = await r.json().catch(() => ({}));
-    if (r.ok) router.push('/quiz');
+    if (r.ok) router.push('/modules');
     else { setErr(d.error || 'Could not sign in'); setBusy(false); }
   }
 

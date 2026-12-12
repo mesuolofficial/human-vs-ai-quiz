@@ -1,4 +1,5 @@
 'use client';
+import ScreenPicker from '@/components/ScreenPicker';
 import { useCallback, useEffect, useState } from 'react';
 
 async function api(url, method = 'GET', body) {
@@ -22,9 +23,11 @@ export default function Admin() {
         {['Dashboard', 'Teams', 'Questions', 'Results'].map((t) => (
           <button key={t} className={'tab' + (tab === t ? ' on' : '')} onClick={() => setTab(t)}>{t}</button>
         ))}
+        <a className="tab" href="/admin/round" style={{ textDecoration: 'none' }}>AI Round</a>
         <a className="tab" href="/screen" target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>Public screen</a>
         <button className="tab" onClick={async () => { await api('/api/admin/login', 'DELETE'); setAuth(false); }}>Log out</button>
       </div>
+      <ScreenPicker />
       {tab === 'Dashboard' && <Dashboard />}
       {tab === 'Teams' && <Teams />}
       {tab === 'Questions' && <Questions />}

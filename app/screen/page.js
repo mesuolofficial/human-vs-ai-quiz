@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Pusher from 'pusher-js';
+import '../round.css';
 
 const KEY = process.env.NEXT_PUBLIC_PUSHER_KEY;
 const CLUSTER = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
@@ -29,6 +30,7 @@ function makeFlash(prev, next, hint) {
 export default function Screen() {
   const [blocks, setBlocks] = useState([]);
   const [flash, setFlash] = useState({});
+  const [round, setRound] = useState(null);
   const [now, setNow] = useState(Date.now());
   const off = useRef(0);
   const ref = useRef([]);
@@ -61,6 +63,7 @@ export default function Screen() {
     try {
       const d = await (await fetch('/api/public/state', { cache: 'no-store' })).json();
       off.current = d.serverNow - Date.now();
+      setRound(d.round || null);
       d.blocks.forEach((b) => {
         const o = ref.current.find((x) => x.id === b.id);
         if (o && o.ts <= b.ts) { const fl = makeFlash(o, b, null); if (fl) showFlash(b.id, fl); }
@@ -76,6 +79,11 @@ export default function Screen() {
     if (KEY) {
       pusher = new Pusher(KEY, { cluster: CLUSTER });
       pusher.subscribe('quiz').bind('update', (d) => {
+        if (d.type === 'rstate') { setRound(d.round); return; }
+        if (d.type === 'rpatch') {
+          setRound((r) => (r && r.teams ? { ...r, teams: r.teams.map((t) => (t.id === d.id ? { ...t, chosen: d.chosen, submitted: d.submitted } : t)) } : r));
+          return;
+        }
         if (d.type === 'all') { setBlocks(d.blocks); return; }
         if (d.type === 'patch') {
           setBlocks((prev) => prev.map((x) => (x.id === d.id && x.ts <= d.ts ? { ...x, selectedPos: d.selectedPos, ts: d.ts } : x)));
@@ -96,10 +104,12 @@ export default function Screen() {
 
   return (
     <div className="screen">
-      {!blocks.length && <p className="mute">No teams yet.</p>}
-      <div className="pgrid">
-        {blocks.map((b) => <Block key={b.id} b={b} fl={flash[b.id]} now={now + off.current} />)}
-      </div>
+      {round ? <RoundView round={round} now={now + off.current} /> : (<>
+        {!blocks.length && <p className="mute">No teams yet.</p>}
+        <div className="pgrid">
+          {blocks.map((b) => <Block key={b.id} b={b} fl={flash[b.id]} now={now + off.current} />)}
+        </div>
+      </>)}
       {!fs && (
         <button onClick={toggleFs} aria-label="Full screen"
           style={{ position: 'fixed', right: 14, bottom: 14, zIndex: 10, font: 'inherit', fontWeight: 600, fontSize: 14, padding: '8px 14px', border: '2px solid var(--ink)', borderRadius: 10, background: '#fff', color: 'var(--ink)', cursor: 'pointer', opacity: 0.9 }}>
@@ -144,5 +154,78 @@ function Block({ b, fl, now }) {
         ))}
       </div>
     </section>
+  );
+}
+
+// "Spot the AI image" round: sample, then each team's own pair, then reveal and results.
+function RoundView({ round, now }) {
+  const left = round.endsAt ? Math.max(0, Math.ceil((round.endsAt - now) / 1000)) : null;
+  const url = (t) => `/api/round/img/${t}`;
+  const LAB = { L: 'A', R: 'B' };
+
+  if (round.phase === 'wait') {
+    return <div className="rv"><div className="rv-top"><div className="rv-title">Spot the AI Image starts soon</div></div></div>;
+  }
+
+  if (round.phase === 'sample') {
+    const s = round.sample;
+    return (
+      <div className="rv">
+        <div className="rv-top"><div className="rv-title">Example: which image is AI generated?</div><span className="chip">Example {round.sampleNo}</span></div>
+        {s ? (<>
+          <div className="rv-sample">
+            {['L', 'R'].map((side) => (
+              <div key={side} className={'rv-img' + (s.aiPos && s.aiPos === side ? ' ok' : '')}>
+                <img src={url(side === 'L' ? s.l : s.r)} alt="" /><span className="lab">{LAB[side]}</span>
+                {s.aiPos && <span className={'rv-tag ' + (s.aiPos === side ? 'ai' : 'real')}>{s.aiPos === side ? 'AI generated' : 'Real'}</span>}
+              </div>))}
+          </div>
+          {s.note && <div className="rv-note">{s.note}</div>}
+        </>) : <p className="mute">No sample image for this step.</p>}
+      </div>
+    );
+  }
+
+  if (round.phase === 'done') {
+    return (
+      <div className="rv">
+        <div className="rv-top"><div className="rv-title">Round finished</div></div>
+        <table className="rv-board"><thead><tr><th>Rank</th><th>Team</th><th>Correct picks</th><th>Judges marks</th></tr></thead>
+          <tbody>{(round.board || []).map((t) => <tr key={t.id}><td>#{t.rank}</td><td>{t.name}</td><td>{t.correct} / {round.total}</td><td>{t.marks}</td></tr>)}</tbody></table>
+      </div>
+    );
+  }
+
+  const title = round.phase === 'question' ? 'Select the AI generated image' : round.phase === 'explain' ? 'Explain your choice to the judges' : 'Answer';
+  return (
+    <div className="rv">
+      <div className="rv-top">
+        <div className="rv-title">{title} <span className="mute">Question {round.qno} of {round.total}</span></div>
+        {left !== null && round.phase !== 'reveal' && <div className="rv-timer">{fmt(left)}</div>}
+      </div>
+      <div className="rv-grid">
+        {round.teams.map((t) => {
+          const rev = round.phase === 'reveal';
+          const state = rev ? (t.correct === null ? ['No answer', 'chip'] : t.correct ? ['Correct', 'chip ok'] : ['Wrong', 'chip bad'])
+            : t.submitted ? ['Submitted', 'chip ok'] : t.chosen ? ['Selected', 'chip live'] : ['Thinking', 'chip'];
+          return (
+            <section key={t.id} className={'rv-cell' + (rev && t.correct === true ? ' ok' : rev && t.correct === false ? ' bad' : '')}>
+              <div className="hd"><div className="nm">{t.name}</div><span className={state[1]}>{state[0]}</span></div>
+              {t.l ? (
+                <div className="rv-imgs">
+                  {['L', 'R'].map((side) => {
+                    const cls = rev ? (t.aiPos === side ? ' ok' : t.chosen === side ? ' bad' : '') : (t.chosen === side ? ' on' : '');
+                    return (
+                      <div key={side} className={'rv-img' + cls}>
+                        <img src={url(side === 'L' ? t.l : t.r)} alt="" /><span className="lab">{LAB[side]}</span>
+                        {rev && <span className={'rv-tag ' + (t.aiPos === side ? 'ai' : 'real')}>{t.aiPos === side ? 'AI generated' : 'Real'}</span>}
+                      </div>);
+                  })}
+                </div>
+              ) : <p className="mute">No images assigned.</p>}
+            </section>);
+        })}
+      </div>
+    </div>
   );
 }
