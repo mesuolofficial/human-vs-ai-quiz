@@ -32,7 +32,7 @@ export async function PUT(req) {
 // Host controls. "advance" walks the whole round: sample(s) -> question -> explanation -> reveal -> next question -> done.
 export async function POST(req) {
   const g = await guard(); if (g) return g;
-  const { action, qno } = await req.json().catch(() => ({}));
+  const { action, qno, team_id } = await req.json().catch(() => ({}));
   const sql = getSql();
   const st = await getState();
   const iso = (secs) => new Date(Date.now() + secs * 1000).toISOString();
@@ -68,6 +68,16 @@ export async function POST(req) {
     await sql`update round_state set ends_at=greatest(coalesce(ends_at, now()), now()) + interval '15 seconds' where id=1 and phase in ('question','explain')`;
   } else if (action === 'stop') {
     await sql`update round_state set phase='idle', ends_at=null where id=1`;
+  } else if (action === 'reset_team' && Number.isInteger(team_id)) {
+    await sql`delete from round_answers where team_id=${team_id}`;
+  } else if (action === 'clear_marks') {
+    await sql`update round_answers set marks=null`;
+  } else if (action === 'delete_pairs') {
+    // Removes every sample and team pair, their images, all picks and marks, and returns the round to waiting.
+    await sql`delete from round_answers`;
+    await sql`delete from round_pairs`;
+    await sql`delete from round_images`;
+    await sql`update round_state set phase='idle', qno=0, sample_no=1, sample_revealed=false, started_at=null, ends_at=null where id=1`;
   } else if (action === 'reset') {
     await sql`delete from round_answers`;
     await sql`update round_state set phase='idle', qno=0, sample_no=1, sample_revealed=false, started_at=null, ends_at=null where id=1`;

@@ -119,6 +119,15 @@ function Host({ d, reload }) {
           </tbody>
         </table></div>
       </div>
+      <div className="card">
+        <h2>Clean up after testing</h2>
+        <p className="mute">Use these before the real event to remove test data. Quiz data is separate: use Reset all teams on the Admin dashboard for that.</p>
+        <div className="row">
+          <button className="btn" disabled={busy} onClick={() => { if (confirm('Clear all judge marks? Picks stay.')) act('clear_marks'); }}>Clear judge marks only</button>
+          <button className="btn red" disabled={busy} onClick={() => act('reset')}>Reset picks and marks (keep images)</button>
+          <button className="btn red" disabled={busy} onClick={() => { if (confirm('Delete ALL image pairs (samples and teams), every pick and every mark? You will need to upload the pairs again.')) act('delete_pairs'); }}>Delete all pairs and images</button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -201,6 +210,10 @@ function Marks() {
   async function save(team_id, qno, v) {
     try { await api('/api/admin/round/marks', 'POST', { team_id, qno, marks: v === '' ? null : Number(v) }); setErr(''); load(); } catch (e) { setErr(e.message); }
   }
+  async function resetTeam(t) {
+    if (!confirm(`Reset ${t.name}? This deletes its picks and judge marks for the AI round.`)) return;
+    try { await api('/api/admin/round', 'POST', { action: 'reset_team', team_id: t.id }); load(); } catch (e) { setErr(e.message); }
+  }
   if (!r) return <p className="mute">Loading...</p>;
   const sorted = [...r.teams].sort((a, b) => a.rank - b.rank);
   return (
@@ -213,7 +226,7 @@ function Marks() {
         <thead><tr><th>Rank</th><th>Team</th>{r.qnos.map((q) => <th key={q}>Q{q} pick / marks</th>)}<th>Correct picks</th><th>Judges total</th></tr></thead>
         <tbody>
           {sorted.map((t) => (
-            <tr key={t.id}><td><b>#{t.rank}</b></td><td><b>{t.name}</b></td>
+            <tr key={t.id}><td><b>#{t.rank}</b></td><td><b>{t.name}</b><div><button className="btn red sm" style={{ marginTop: 6 }} onClick={() => resetTeam(t)}>Reset team</button></div></td>
               {t.cells.map((c) => (
                 <td key={c.qno}>
                   <div>{c.chosen ? (c.chosen === 'L' ? 'A' : 'B') : '-'} {c.correct === null ? '' : c.correct ? <span className="chip ok">Correct</span> : <span className="chip bad">Wrong</span>}</div>
