@@ -14,7 +14,8 @@ export async function POST() {
   if (!s.quiz_open) return json({ error: 'The quiz has not been opened yet' }, 403);
   if (!qs.length) return json({ error: 'No questions have been added yet' }, 400);
   // Each team gets its own random question order (and option order if enabled).
-  const order = shuffle(qs).map((q) => {
+  const take = s.questions_per_team > 0 ? Math.min(s.questions_per_team, qs.length) : qs.length;
+  const order = shuffle(qs).slice(0, take).map((q) => {
     const idx = q.options.map((_, i) => i);
     return { q: q.id, o: s.shuffle_options ? shuffle(idx) : idx };
   });

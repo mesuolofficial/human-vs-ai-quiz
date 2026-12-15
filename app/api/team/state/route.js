@@ -17,7 +17,7 @@ export async function GET() {
 
   if (status === 'not_started') {
     const [s, c] = await Promise.all([getSettings(), sql`select count(*)::int as n from questions`]);
-    return json({ ...base, open: s.quiz_open, duration: s.duration_seconds, total: c[0].n });
+    return json({ ...base, open: s.quiz_open, duration: s.duration_seconds, total: s.questions_per_team > 0 ? Math.min(s.questions_per_team, c[0].n) : c[0].n });
   }
   const order = team.question_order || [];
   if (status === 'completed') {

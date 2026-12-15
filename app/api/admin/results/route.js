@@ -12,6 +12,7 @@ export async function GET(req) {
     from teams t cross join questions q
     left join answers a on a.team_id=t.id and a.question_id=q.id
     where t.status <> 'not_started'
+      and (t.question_order is null or exists (select 1 from jsonb_array_elements(t.question_order) e where (e->>'q')::int = q.id))
     order by t.id, q.position, q.id`;
   let n = 0, last = null;
   const rows = raw.map((r) => {
