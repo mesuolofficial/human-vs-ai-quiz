@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 
-const MODES = [['auto', 'Auto'], ['quiz', 'Quiz'], ['round', 'AI Round'], ['board', 'Round results']];
+const MODES = [['auto', 'Auto'], ['quiz', 'Quiz'], ['round', 'AI Round'], ['board', 'Round results'], ['final', 'Final round']];
 
 // Host choice for what the public big screen (/screen) shows.
 export default function ScreenPicker() {

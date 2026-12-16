@@ -1,12 +1,12 @@
 import { json } from '@/lib/auth';
-import { finalizeExpired } from '@/lib/quiz';
+import { finalizeExpired, getSettings } from '@/lib/quiz';
 import { allBlocks } from '@/lib/public';
-import { snapshot } from '@/lib/round';
+import { screenState } from '@/lib/round';
 export const dynamic = 'force-dynamic';
 
 // Open to anyone with the link (used by the big screen). It never contains correct answers.
 export async function GET() {
   await finalizeExpired();
-  const [blocks, round] = await Promise.all([allBlocks(), snapshot()]);
-  return json({ blocks, round, serverNow: Date.now() });
+  const [blocks, scr, st] = await Promise.all([allBlocks(), screenState(), getSettings()]);
+  return json({ blocks, ...scr, quizSeconds: st.duration_seconds, serverNow: Date.now() });
 }

@@ -42,6 +42,7 @@ export default function RoundAdmin() {
       <div className="tabs">
         <a className="tab" href="/admin" style={{ textDecoration: 'none' }}>Admin</a>
         {['Host', 'Pairs', 'Marks'].map((t) => <button key={t} className={'tab' + (tab === t ? ' on' : '')} onClick={() => setTab(t)}>{t}</button>)}
+        <a className="tab" href="/admin/final" style={{ textDecoration: 'none' }}>Final</a>
         <a className="tab" href="/screen" target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>Public screen</a>
       </div>
       <ScreenPicker />

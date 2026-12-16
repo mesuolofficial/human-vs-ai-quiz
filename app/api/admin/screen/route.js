@@ -4,7 +4,7 @@ import { guard, json } from '@/lib/auth';
 import { getState, broadcastRound } from '@/lib/round';
 export const dynamic = 'force-dynamic';
 
-const MODES = ['auto', 'quiz', 'round', 'board'];
+const MODES = ['auto', 'quiz', 'round', 'board', 'final'];
 
 export async function GET() {
   const g = await guard(); if (g) return g;

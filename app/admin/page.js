@@ -24,6 +24,7 @@ export default function Admin() {
           <button key={t} className={'tab' + (tab === t ? ' on' : '')} onClick={() => setTab(t)}>{t}</button>
         ))}
         <a className="tab" href="/admin/round" style={{ textDecoration: 'none' }}>AI Round</a>
+        <a className="tab" href="/admin/final" style={{ textDecoration: 'none' }}>Final</a>
         <a className="tab" href="/screen" target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>Public screen</a>
         <button className="tab" onClick={async () => { await api('/api/admin/login', 'DELETE'); setAuth(false); }}>Log out</button>
       </div>
@@ -112,8 +113,6 @@ function Dashboard() {
             <label className="check"><input type="checkbox" checked={s.quiz_open} onChange={(e) => save({ quiz_open: e.target.checked })} />Quiz is open (teams can press Start)</label>
             <label htmlFor="dur">Time limit (minutes)</label>
             <input id="dur" type="number" min="0.5" step="0.5" defaultValue={s.duration_seconds / 60} onBlur={(e) => save({ duration_seconds: Math.round(Number(e.target.value) * 60) })} />
-            <label htmlFor="qpt">Questions per team (picked at random from the bank, 0 = all)</label>
-            <input id="qpt" type="number" min="0" step="1" defaultValue={s.questions_per_team ?? 0} onBlur={(e) => save({ questions_per_team: Math.max(0, Math.round(Number(e.target.value)) || 0) })} />
             <label className="check"><input type="checkbox" checked={s.shuffle_options} onChange={(e) => save({ shuffle_options: e.target.checked })} />Shuffle answer options too</label>
             <label className="check"><input type="checkbox" checked={s.show_review} onChange={(e) => save({ show_review: e.target.checked })} />Teams see their answer review</label>
             <label className="check"><input type="checkbox" checked={s.one_device} onChange={(e) => save({ one_device: e.target.checked })} />One device per team (new login signs out the old one)</label>
